@@ -108,28 +108,81 @@ connect=0.030180 starttransfer=0.060496 total=0.060555
 ## Завдання 2. Закриття з'єднання і стан TIME_WAIT
 Вивід кроків 2.1 і 2.2:
 ```
+root@cs-202-15:/lab/work# for i in $(seq 20); do curl -s -o /dev/null http://$SRV/; done
+ss -tan state time-wait '( dport = :80 )' | tail -n +2 | wc -l
+for i in $(seq 20); do curl -s -o /dev/null http://$SRV:8080/; done
+ss -tan state time-wait '( dport = :8080 )' | tail -n +2 | wc -l
+19
+0
+root@cs-202-15:/lab/work# timeout 4 tcpdump -ni eth0 -S 'host 10.53.0.80 and tcp[tcpflags] & (tcp-fin|tcp-rst) != 0' > t2.txt 2>/dev/null &
+sleep 1; curl -s -o /dev/null http://$SRV/; curl -s -o /dev/null http://$SRV:8080/; wait
+sed -E 's/, options \[[^]]*\]//' t2.txt
+curl -sv http://$SRV:8080/ 2>&1 | grep -E '^< |Closing|left intact'
+[1] 465
+[1]+  Exit 124                timeout 4 tcpdump -ni eth0 -S 'host 10.53.0.80 and tcp[tcpflags] & (tcp-fin|tcp-rst) != 0' > t2.txt 2> /dev/null
+16:28:42.427642 IP 10.53.1.1.39094 > 10.53.0.80.80: Flags [F.], seq 3398500351, ack 3873992437, win 501, length 0
+16:28:42.427687 IP 10.53.0.80.80 > 10.53.1.1.39094: Flags [F.], seq 3873992437, ack 3398500352, win 509, length 0
+16:28:42.495959 IP 10.53.0.80.8080 > 10.53.1.1.39976: Flags [F.], seq 1547693430, ack 786976214, win 509, length 0
+16:28:42.526015 IP 10.53.1.1.39976 > 10.53.0.80.8080: Flags [F.], seq 786976214, ack 1547693431, win 502, length 0
 
+< HTTP/1.0 200 OK
+< Content-Type: text/plain
+* Closing connection
 ```
+
 Вивід кроків 2.3–2.5:
 ```
-
+root@cs-202-15:/lab/work# ss -tan state time-wait '( dport = :80 )' | tail -n +2 | wc -l
+U=http://$SRV/
+curl -s -w '%{num_connects} ' $(for i in $(seq 20); do echo "-o /dev/null $U"; done); echo
+ss -tan state time-wait '( dport = :80 )' | tail -n +2 | wc -l
+1
+1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
+1
+root@cs-202-15:/lab/work# for i in 1 2 3 4 5 6; do
+  curl -sS -o /dev/null --local-port 40100-40104 -w "local port %{local_port}\n" http://$SRV/ 2>&1
+done
+ss -tano state time-wait '( sport >= :40100 and sport <= :40104 )'
+local port 40100
+local port 40101
+local port 40102
+local port 40103
+local port 40104
+curl: (45) bind failed with errno 98: Address already in use
+local port 0
+Recv-Q                Send-Q                                 Local Address:Port                                  Peer Address:Port                Process                                  
+0                     0                                          10.53.1.1:40100                                   10.53.0.80:80                   timer:(timewait,59sec,0)                
+0                     0                                          10.53.1.1:40104                                   10.53.0.80:80                   timer:(timewait,59sec,0)                
+0                     0                                          10.53.1.1:40102                                   10.53.0.80:80                   timer:(timewait,59sec,0)                
+0                     0                                          10.53.1.1:40103                                   10.53.0.80:80                   timer:(timewait,59sec,0)                
+0                     0                                          10.53.1.1:40101                                   10.53.0.80:80                   timer:(timewait,59sec,0)                
+root@cs-202-15:/lab/work# sleep 70
+curl -sS -o /dev/null --local-port 40100-40104 -w "local port %{local_port}\n" http://$SRV/
+local port 40100
 ```
+
 | Показник | Порт 80 | Порт 8080 |
 |---|---|---|
-| Кількість `TIME_WAIT` на вашому вузлі після 20 запитів | | |
-| Хто першим надіслав FIN | | |
-| Як клієнт визначає кінець відповіді | | |
+| Кількість `TIME_WAIT` на вашому вузлі після 20 запитів |`19` (у кроці 2.1; у кроці 2.3 лишилося `1`, бо одне з'єднання вже встигло вийти з `TIME_WAIT` за час виконання команди) |`0` |
+| Хто першим надіслав FIN |Клієнт (`10.53.1.1.39094 > 10.53.0.80.80: Flags [F.]`) |Сервер (`10.53.0.80.8080 > 10.53.1.1.39976: Flags [F.]`) |
+| Як клієнт визначає кінець відповіді |За HTTP/1.1 - за заголовками/тілом відповіді (з урахуванням `Content-Length` / `chunked`), а з'єднання може залишатися відкритим для наступних запитів |За HTTP/1.0 без `Content-Length` - за закриттям з'єднання сервером (отриманням `FIN` / кінця потоку) |
+
 | Показник | Значення |
 |---|---|
-| `num_connects` для 20 запитів однією командою (крок 2.3) | |
-| Приріст `TIME_WAIT` у кроці 2.3 | |
-| Помилка шостого запиту в кроці 2.4 | |
-| Значення таймера `timewait` у кроці 2.4 | |
-| Результат кроку 2.5 | |
-1. Чому після запитів до порту 8080 на вашому вузлі немає з'єднань у стані `TIME_WAIT`? На якому вузлі вони є?
-2. У ситуації 2 з лекції помилка має текст `Cannot assign requested address`, у кроці 2.4 — `Address already in use`. Причина в обох випадках однакова. Чим тоді пояснюється різниця в тексті? Підказка: порівняйте, хто обирає локальний порт.
-3. Розрахуйте найбільшу сталу частоту нових з'єднань до порту 80 сервера, якщо клієнт використовує весь діапазон з кроку 1.1, а з'єднання закриває першим.
-4. Як зміниться відповідь на питання 3 після переходу на один `curl` з багатьма запитами, як у кроці 2.3?
+| `num_connects` для 20 запитів однією командою (крок 2.3) |`1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0` (нове з'єднання створено лише для першого запиту, решта 19 використали те саме keep-alive з'єднання) |
+| Приріст `TIME_WAIT` у кроці 2.3 |`0` (було `1`, стало `1`) |
+| Помилка шостого запиту в кроці 2.4 |`curl: (45) bind failed with errno 98: Address already in use` (`local port 0`) |
+| Значення таймера `timewait` у кроці 2.4 |`59sec` |
+| Результат кроку 2.5 |Через 70 с запит успішно виконався з повторним використанням порту `40100` (`local port 40100`) |
+
+**1. Чому після запитів до порту 8080 на вашому вузлі немає з'єднань у стані `TIME_WAIT`? На якому вузлі вони є?**
+
+**2. У ситуації 2 з лекції помилка має текст `Cannot assign requested address`, у кроці 2.4 — `Address already in use`. Причина в обох випадках однакова. Чим тоді пояснюється різниця в тексті? Підказка: порівняйте, хто обирає локальний порт.**
+
+**3. Розрахуйте найбільшу сталу частоту нових з'єднань до порту 80 сервера, якщо клієнт використовує весь діапазон з кроку 1.1, а з'єднання закриває першим.**
+
+**4. Як зміниться відповідь на питання 3 після переходу на один `curl` з багатьма запитами, як у кроці 2.3?**
+
 ## Завдання 3. Діагностика відмов
 Вивід кроку 3.1:
 ```text
