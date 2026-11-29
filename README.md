@@ -480,22 +480,103 @@ iperf Done.
 
 ## Завдання 6. Втрати і перевантаження
 Вивід кроку 6.1:
-```text
 ```
+root@cs-202-15:/lab/work# cd /lab/work
+tc -s qdisc show dev eth0 | grep -E 'Sent|dropped'
+iperf3 -c $SRV -p $IPERF_PORT -C cubic -t 10 > t6a.txt 2>&1
+tc -s qdisc show dev eth0 | grep -E 'Sent|dropped'
+cat t6a.txt
+ Sent 1156825212 bytes 767575 pkt (dropped 0, overlimits 0 requeues 0) 
+ Sent 2431372805 bytes 1609655 pkt (dropped 0, overlimits 0 requeues 0) 
+Connecting to host srv.cs-202-15.lab, port 5201
+[  5] local 10.53.1.1 port 48972 connected to 10.53.0.80 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  80.6 MBytes   676 Mbits/sec    0   8.31 MBytes       
+[  5]   1.00-2.00   sec   124 MBytes  1.04 Gbits/sec    0   8.31 MBytes       
+[  5]   2.00-3.00   sec   118 MBytes   994 Mbits/sec    0   8.31 MBytes       
+[  5]   3.00-4.00   sec   119 MBytes  1.00 Gbits/sec    0   8.31 MBytes       
+[  5]   4.00-5.00   sec   116 MBytes   978 Mbits/sec    0   8.31 MBytes       
+[  5]   5.00-6.00   sec   124 MBytes  1.04 Gbits/sec    0   8.31 MBytes       
+[  5]   6.00-7.00   sec   119 MBytes  1000 Mbits/sec    0   8.31 MBytes       
+[  5]   7.00-8.00   sec   119 MBytes   995 Mbits/sec    0   8.31 MBytes       
+[  5]   8.00-9.00   sec   125 MBytes  1.05 Gbits/sec    0   8.31 MBytes       
+[  5]   9.00-10.00  sec   116 MBytes   974 Mbits/sec    0   8.31 MBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-10.00  sec  1.14 GBytes   975 Mbits/sec    0             sender
+[  5]   0.00-10.03  sec  1.14 GBytes   972 Mbits/sec                  receiver
+
+iperf Done.
+```
+
 Вивід кроку 6.2:
-```text
 ```
+root@cs-202-15:/lab/work# cd /lab/work
+lab-loss 2%
+tc -s qdisc show dev eth0 | grep -E 'Sent|dropped'
+iperf3 -c $SRV -p $IPERF_PORT -C cubic -t 10 > t6b.txt 2>&1
+tc -s qdisc show dev eth0 | grep -E 'Sent|dropped'
+cat t6b.txt
+qdisc netem 8002: root refcnt 3 limit 1000  loss 2%
+ Sent 3715928708 bytes 2458415 pkt (dropped 0, overlimits 0 requeues 0) 
+ Sent 3715928708 bytes 2458415 pkt (dropped 0, overlimits 0 requeues 0) 
+ Sent 3720954843 bytes 2461764 pkt (dropped 47, overlimits 0 requeues 0) 
+Connecting to host srv.cs-202-15.lab, port 5201
+[  5] local 10.53.1.1 port 48732 connected to 10.53.0.80 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  1.12 MBytes  9.43 Mbits/sec   14   7.07 KBytes       
+[  5]   1.00-2.00   sec   256 KBytes  2.10 Mbits/sec    6   11.3 KBytes       
+[  5]   2.00-3.00   sec   256 KBytes  2.10 Mbits/sec    9   9.90 KBytes       
+[  5]   3.00-4.00   sec   512 KBytes  4.20 Mbits/sec    3   21.2 KBytes       
+[  5]   4.00-5.00   sec   512 KBytes  4.19 Mbits/sec    8   12.7 KBytes       
+[  5]   5.00-6.00   sec   512 KBytes  4.19 Mbits/sec    4   22.6 KBytes       
+[  5]   6.00-7.00   sec   768 KBytes  6.29 Mbits/sec    6   17.0 KBytes       
+[  5]   7.00-8.00   sec   512 KBytes  4.19 Mbits/sec   10   18.4 KBytes       
+[  5]   8.00-9.00   sec   256 KBytes  2.10 Mbits/sec   12   7.07 KBytes       
+[  5]   9.00-10.00  sec   256 KBytes  2.10 Mbits/sec    6   17.0 KBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-10.00  sec  4.88 MBytes  4.09 Mbits/sec   78             sender
+[  5]   0.00-10.03  sec  4.50 MBytes  3.76 Mbits/sec                  receiver
+
+iperf Done.
+```
+
 | Показник | 6.1 (без втрат) | 6.2 (втрати `<L>`) |
 |---|---|---|
-| Швидкість, Мбіт/с | | |
-| `Retr` за весь час | | |
-| Приріст `dropped` у `tc -s qdisc` | | |
-| Найменше і найбільше `Cwnd` за секундами | | |
-Розрахунок за формулою Матіса для вашого RTT і `<L>`:
-1. У кроці 6.1 втрати не задавалися, проте `Retr` більше нуля. Що відкинуло ці сегменти? Підтвердіть рядком виводу `tc`.
-2. Порівняйте `Retr` у кроці 6.2 з кількістю надісланих сегментів, помноженою на `<L>`. Кількість сегментів оцініть за обсягом переданих даних і MSS 1448 байтів.
-3. Чим пояснюється розбіжність між виміряною швидкістю і оцінкою за формулою Матіса?
-4. Як змінилася б швидкість у кроці 6.2, якби RTT був удвічі більшим? Відповідь обґрунтуйте формулою, а не вимірюванням.
+| Швидкість, Мбіт/с |`975` (`972` receiver) |`4.09` (`3.76` receiver) |
+| `Retr` за весь час |`0` |`78` |
+| Приріст `dropped` у `tc -s qdisc` |`0` (`0 -> 0`) |`47` (`0 -> 47`) |
+| Найменше і найбільше `Cwnd` за секундами |найменше - `8.31 MBytes`, найбільше - `8.31 MBytes` |найменше - `7.07 KBytes`, найбільше - `22.6 KBytes` |
+
+Розрахунок за формулою Матіса для вашого RTT і `2%`:
+
+Класична формула Матіса (у байтах/с): `BW = MSS / RTT * (C / sqrt(p))` (де типово `C ≈ 1.22` або `sqrt(3/2) ≈ 1.225` для AIMD/Reno-подібної оцінки; у спрощеній формі без константи `C` пишуть `MSS / (RTT * sqrt(p)))`.
+
+Підставляємо `MSS = 1448` байт, `RTT = 30.18 мс = 0.03018 с` і `p = 0.02 (sqrt(0.02) ≈ 0.14142)`:
+
+Базова оцінка `MSS / (RTT * sqrt(p))`: `1448 / (0.03018 * 0.14142) = 1448 / 0.004268 ≈ 339 269 байт/с ≈ 2.71 Мбіт/с`.
+
+З константою `C = 1.22 (BW = 1.22 * MSS / (RTT * sqrt(p)))`: `1.22 * 339 269 ≈ 413 908 байт/с ≈ 3.31 Мбіт/с`.
+
+
+
+**1. У кроці 6.1 втрати не задавалися, проте `Retr` більше нуля. Що відкинуло ці сегменти? Підтвердіть рядком виводу `tc`.**
+
+
+
+**2. Порівняйте `Retr` у кроці 6.2 з кількістю надісланих сегментів, помноженою на `<L>`. Кількість сегментів оцініть за обсягом переданих даних і MSS 1448 байтів.**
+
+
+
+**3. Чим пояснюється розбіжність між виміряною швидкістю і оцінкою за формулою Матіса?**
+
+
+
+**4. Як змінилася б швидкість у кроці 6.2, якби RTT був удвічі більшим? Відповідь обґрунтуйте формулою, а не вимірюванням.**
+
+
+
 ## Висновки
 **Що виявилося несподіваним.** Результат, який не збігся з очікуванням, і рядок виводу, де це видно:
 **Яке питання залишилося без відповіді.** Що саме не вдалося пояснити; до якого рядка виводу це стосується; що вже перевірено і що з'ясувати не вдалося:
